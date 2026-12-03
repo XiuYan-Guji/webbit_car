@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>選一台車去兜風</title>
+<!-- 像素字體（Fusion Pixel 繁體中文） -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vp-tw/cjk-web-fonts-fusion-pixel-font@0.0.1/dist/12px/proportional/zh_hant/Fusion-Pixel-12px-Proportional-Traditional-Chinese.css">
+<style>
+  :root {
+    --px: "Fusion Pixel 12px Proportional Traditional Chinese", "Microsoft JhengHei", monospace;
+    --ink: #1e1e2e; --orange: #f76707; --green: #37b24d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  /* 提示詞-3：整頁一屏，不出現捲軸 */
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { font-family: var(--px); background: #111; color: var(--ink); -webkit-font-smoothing: none; }
+
+  /* 像素化情境畫面：低解析度 canvas 放大，保留方塊感 */
+  #pixels {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; image-rendering: pixelated; image-rendering: crisp-edges;
+    transition: opacity .3s steps(4);
+  }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* 圖上的導覽標籤（像素風） */
+  .spot { cursor: pointer; outline: none; shape-rendering: crispEdges; }
+  .spot .shadow { fill: var(--ink); }
+  .spot .box { fill: #fff; stroke: var(--ink); stroke-width: 5; }
+  .spot text { font-family: var(--px); font-size: 30px; fill: var(--ink); pointer-events: none; }
+  .spot .icon { fill: var(--orange); }
+  .spot .pin { fill: var(--orange); stroke: var(--ink); stroke-width: 4; animation: blink 1s steps(2) infinite; }
+  .spot:hover .box, .spot.active .box { fill: #ffd43b; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* 共用像素框 */
+  .pxbox { background: #fff; border: 4px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
+
+  /* 左右切換按鈕 */
+  .nav {
+    position: fixed; top: 50%; transform: translateY(-50%);
+    width: 60px; height: 60px; border: 4px solid var(--ink); background: #fff;
+    box-shadow: 5px 5px 0 var(--ink); color: var(--ink);
+    font-family: var(--px); font-size: 24px; cursor: pointer; z-index: 5;
+  }
+  .nav:hover { background: #ffd43b; }
+  .nav:active { transform: translate(5px, calc(-50% + 5px)); box-shadow: none; }
+  #prev { left: 20px; } #next { right: 24px; }
+
+  /* 車款說明卡 */
+  #card {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    width: min(860px, calc(100% - 180px));
+    padding: 14px 20px; display: flex; align-items: center; gap: 18px; z-index: 5;
+  }
+  #card .num {
+    flex: none; width: 56px; height: 56px; background: var(--orange); color: #fff;
+    border: 4px solid var(--ink); font-size: 36px; display: grid; place-items: center;
+  }
+  #card .txt { flex: 1; min-width: 0; }
+  #carName { font-size: 36px; line-height: 1.1; }
+  #carDesc { font-size: 24px; color: #555; margin-top: 4px; }
+  #dots { display: flex; gap: 6px; margin-top: 8px; }
+  #dots i { width: 12px; height: 12px; background: #ccc; border: 2px solid var(--ink); }
+  #dots i.on { background: var(--orange); width: 30px; }
+  #go {
+    flex: none; border: 4px solid var(--ink); padding: 12px 18px;
+    background: var(--green); color: #fff; font-family: var(--px); font-size: 24px;
+    box-shadow: 5px 5px 0 var(--ink); cursor: pointer;
+  }
+  #go:hover { background: #2f9e44; }
+  #go:active { transform: translate(5px, 5px); box-shadow: none; }
+  #go:disabled { background: #999; }
+
+  /* 導覽資訊疊在情境畫面上 */
+  #info {
+    position: fixed; top: 22px; left: 50%; transform: translateX(-50%);
+    width: min(640px, calc(100% - 180px));
+    background: var(--ink); color: #fff; border: 4px solid #fff; box-shadow: 6px 6px 0 rgba(0,0,0,.6);
+    padding: 14px 52px 14px 18px; z-index: 6; display: none;
+  }
+  #info.show { display: block; }
+  #info h3 { font-size: 24px; font-weight: 400; color: #ffd43b; margin-bottom: 6px; }
+  #info p { font-size: 24px; line-height: 1.5; }
+  #info p::after { content: "▌"; animation: blink 1s steps(2) infinite; }
+  #info button {
+    position: absolute; top: 10px; right: 10px; width: 32px; height: 32px;
+    background: #fff; color: var(--ink); border: none; font-family: var(--px); font-size: 24px; cursor: pointer;
+  }
+
+  #toast {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    padding: 22px 30px; font-size: 24px; z-index: 9; text-align: center; display: none;
+  }
+  #toast.show { display: block; }
+
+  @media (max-width: 640px) {
+    .nav { width: 44px; height: 44px; font-size: 18px; }
+    #prev { left: 8px; } #next { right: 12px; }
+    #card { width: calc(100% - 24px); bottom: 12px; padding: 10px 12px; gap: 10px; flex-wrap: wrap; }
+    #card .num { width: 44px; height: 44px; font-size: 24px; }
+    #carName { font-size: 24px; } #carDesc { font-size: 16px; }
+    #go { width: 100%; font-size: 20px; padding: 10px; }
+    #info { width: calc(100% - 24px); top: 10px; }
+    #info h3, #info p { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="pixels"></canvas>
+<svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-label="情境畫面"></svg>
+
+<button class="nav" id="prev" aria-label="上一款">◀</button>
+<button class="nav" id="next" aria-label="下一款">▶</button>
+
+<div id="info" role="status">
+  <button id="infoClose" aria-label="關閉">×</button>
+  <h3 id="infoTitle"></h3>
+  <p id="infoText"></p>
+</div>
+
+<div id="card" class="pxbox">
+  <div class="num" id="carNum">1</div>
+  <div class="txt">
+    <div id="carName"></div>
+    <div id="carDesc"></div>
+    <div id="dots"></div>
+  </div>
+  <button id="go">就選這台！</button>
+</div>
+
+<div id="toast" class="pxbox"></div>
+
+<script>
+/* ============================================================
+   ★ 部署 Apps Script 後，把網頁應用程式網址貼在這裡 ★
+   ============================================================ */
+const SCRIPT_URL = "請貼上你的 Apps Script 網頁應用程式網址";
+
+/* ===== 提示詞-1 + 提示詞-2：四種車款，以第一人稱視角呈現 ===== */
+const cars = [
+  {
+    id: 1, name: "牛車", desc: "我坐在牛車上，慢慢晃過鄉間小路看田野風光",
+    spots: [
+      { x: 300, y: 540, t: "稻田", s: "我的左手邊是一大片稻田，風一吹，稻子就像綠色的波浪。" },
+      { x: 1150, y: 360, t: "三合院", s: "前面那間紅磚房子是三合院，中間是正廳，兩邊是護龍，前面的空地用來曬稻穀。" },
+      { x: 1400, y: 560, t: "灌溉水圳", s: "我的右邊有一條水圳，把河水引進田裡，稻子才喝得到水。" },
+      { x: 800, y: 470, t: "水牛", s: "拉著我往前走的是水牛，牠是農家的好幫手，天氣熱時最喜歡泡在水裡。" }
+    ]
+  },
+  {
+    id: 2, name: "摩托車", desc: "我騎著摩托車，在塞車的車陣裡東鑽西鑽",
+    spots: [
+      { x: 260, y: 330, t: "騎樓", s: "我左邊的店家前面有騎樓，下雨時走在裡面不會淋濕。" },
+      { x: 900, y: 120, t: "紅綠燈", s: "前面路口亮紅燈了，我要停下來，不能為了趕時間闖紅燈。" },
+      { x: 1210, y: 600, t: "機車待轉區", s: "等一下我要左轉，所以先直走到待轉區停好，等綠燈再走。" },
+      { x: 560, y: 470, t: "車陣", s: "前面塞滿了車，我鑽車縫時要放慢速度，小心車門突然打開。" }
+    ]
+  },
+  {
+    id: 3, name: "Safari 越野車", desc: "我坐上越野車，開進非洲草原看野生動物",
+    spots: [
+      { x: 330, y: 200, t: "長頸鹿", s: "我的左前方有一隻長頸鹿！牠的脖子好長，可以吃到樹頂的葉子。" },
+      { x: 760, y: 190, t: "金合歡樹", s: "正前方那棵樹頂像一把傘的，是金合歡樹，長頸鹿最愛吃它的葉子。" },
+      { x: 1130, y: 300, t: "非洲象", s: "右前方的非洲象好巨大，牠搧著大耳朵來散熱，我得安靜地看，不要驚動牠。" },
+      { x: 1360, y: 500, t: "斑馬", s: "車子旁邊走過一隻斑馬，每一隻斑馬的條紋都不一樣，就像我的指紋。" }
+    ]
+  },
+  {
+    id: 4, name: "Tesla 特斯拉", desc: "我開著特斯拉，在大城市裡看高樓大廈",
+    spots: [
+      { x: 800, y: 120, t: "摩天大樓", s: "從擋風玻璃看出去，正前方就是城市裡最高的摩天大樓，晚上燈光好漂亮。" },
+      { x: 330, y: 360, t: "超級充電站", s: "我左邊路旁有超級充電站，電快用完時可以來這裡充電，不用加油。" },
+      { x: 1300, y: 270, t: "捷運站", s: "右邊是捷運站，如果不想塞車，我也可以改搭捷運。" },
+      { x: 1140, y: 510, t: "自動輔助駕駛", s: "螢幕顯示輔助駕駛開著，車子會幫我跟車，但我的手還是要握著方向盤，專心看路。" }
+    ]
+  }
+];
+
+/* ===== 情境畫面：駕駛座上看出去（SVG 繪製，不需外部圖片）===== */
+const scenes = {
+1: `
+<defs><linearGradient id="sky1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#dff3ff"/></linearGradient></defs>
+<rect width="1600" height="900" fill="url(#sky1)"/>
+<circle cx="1380" cy="120" r="65" fill="#ffd43b"/>
+<g fill="#fff" opacity=".9"><ellipse cx="300" cy="110" rx="90" ry="30"/><ellipse cx="360" cy="90" rx="60" ry="30"/><ellipse cx="950" cy="150" rx="110" ry="32"/></g>
+<path d="M0 400 L220 250 L420 360 L640 230 L900 380 L1150 250 L1400 360 L1600 290 L1600 480 L0 480Z" fill="#6aa86a"/>
+<path d="M0 440 L300 350 L600 430 L900 360 L1200 440 L1600 370 L1600 480 L0 480Z" fill="#4f8f4f"/>
+<rect y="470" width="1600" height="430" fill="#7cc35a"/>
+<g stroke="#5ea544" stroke-width="5">${Array.from({length:25},(_,i)=>`<line x1="${800+(i-12)*28}" y1="470" x2="${800+(i-12)*240}" y2="900"/>`).join("")}</g>
+<g transform="translate(1060,395) scale(.6)">
+  <rect x="0" y="40" width="300" height="90" fill="#c0392b"/><path d="M-20 45 L150 -10 L320 45Z" fill="#7a2a1f"/>
+  <rect x="125" y="75" width="50" height="55" fill="#5a2a1a"/>
+  <rect x="-110" y="70" width="110" height="60" fill="#b23a2e"/><path d="M-120 72 L-55 40 L10 72Z" fill="#7a2a1f"/>
+  <rect x="300" y="70" width="110" height="60" fill="#b23a2e"/><path d="M290 72 L355 40 L420 72Z" fill="#7a2a1f"/>
+</g>
+<path d="M1000 470 C1150 520 1350 590 1600 620 L1600 740 C1330 700 1120 590 1030 470Z" fill="#4dabf7"/>
+<path d="M785 470 L815 470 L1150 900 L450 900Z" fill="#c9a26b"/>
+<!-- 我眼前的水牛（從背後看） -->
+<g>
+  <path d="M735 560 C690 535 670 500 700 480" stroke="#e9e2cf" stroke-width="16" fill="none" stroke-linecap="round"/>
+  <path d="M865 560 C910 535 930 500 900 480" stroke="#e9e2cf" stroke-width="16" fill="none" stroke-linecap="round"/>
+  <ellipse cx="715" cy="585" rx="34" ry="16" fill="#2e2e2e"/><ellipse cx="885" cy="585" rx="34" ry="16" fill="#2e2e2e"/>
+  <ellipse cx="800" cy="580" rx="72" ry="52" fill="#333"/>
+  <ellipse cx="800" cy="720" rx="200" ry="140" fill="#3f3f3f"/>
+  <ellipse cx="800" cy="640" rx="150" ry="55" fill="#4a4a4a"/>
+  <path d="M800 780 C795 830 805 860 800 900" stroke="#2a2a2a" stroke-width="10" fill="none"/>
+</g>
+<!-- 車轅與韁繩 -->
+<line x1="260" y1="900" x2="630" y2="700" stroke="#8b5a2b" stroke-width="30" stroke-linecap="round"/>
+<line x1="1340" y1="900" x2="970" y2="700" stroke="#8b5a2b" stroke-width="30" stroke-linecap="round"/>
+<path d="M520 900 C600 760 690 650 760 600" stroke="#d9b36b" stroke-width="7" fill="none"/>
+<path d="M1080 900 C1000 760 910 650 840 600" stroke="#d9b36b" stroke-width="7" fill="none"/>
+<rect y="860" width="1600" height="40" fill="#8b5a2b"/>`,
+
+2: `
+<rect width="1600" height="900" fill="#cfe7f5"/>
+<rect x="620" y="250" width="360" height="240" fill="#90be6d"/>
+<g fill="#fff" opacity=".7">${[650,730,810,890].map(x=>`<rect x="${x}" y="280" width="50" height="50"/><rect x="${x}" y="360" width="50" height="50"/>`).join("")}</g>
+<polygon points="0,0 640,250 640,490 0,820" fill="#f4a261"/>
+<polygon points="1600,0 960,250 960,490 1600,820" fill="#a8dadc"/>
+<g fill="#fff" opacity=".7">
+  <polygon points="40,60 170,105 170,215 40,190"/><polygon points="260,140 360,175 360,265 260,250"/><polygon points="440,205 510,230 510,295 440,285"/>
+  <polygon points="1560,60 1430,105 1430,215 1560,190"/><polygon points="1340,140 1240,175 1240,265 1340,250"/><polygon points="1160,205 1090,230 1090,295 1160,285"/>
+</g>
+<polygon points="0,420 640,440 640,490 0,820" fill="#6c584c" opacity=".55"/>
+<g fill="#5c4b40">${[[30,30,400],[200,24,330],[340,18,280],[450,14,240],[540,10,210]].map(([x,w,h])=>`<rect x="${x}" y="${490-h*0.55+ (640-x)*0}" width="${w}" height="${h}" transform="translate(0,${(640-x)*0.18})"/>`).join("")}</g>
+<polygon points="740,490 860,490 1600,900 0,900" fill="#495057"/>
+<polygon points="0,820 640,490 740,490 0,900" fill="#adb5bd"/>
+<g fill="#f8f9fa">${[[795,500,10,20],[790,560,14,40],[782,660,20,70],[770,800,30,100]].map(([x,y,w,h])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("")}</g>
+<polygon points="1110,610 1290,610 1350,690 1140,690" fill="none" stroke="#fff" stroke-width="6"/>
+<!-- 紅綠燈 -->
+<rect x="1000" y="150" width="12" height="340" fill="#333"/>
+<rect x="840" y="150" width="170" height="10" fill="#333"/>
+<rect x="840" y="160" width="120" height="50" rx="10" fill="#222"/>
+<circle cx="865" cy="185" r="15" fill="#ff6b6b"/><circle cx="900" cy="185" r="15" fill="#555"/><circle cx="935" cy="185" r="15" fill="#555"/>
+<!-- 前方車陣（車尾） -->
+${[[700,470,.45,"#f08c00"],[880,480,.55,"#868e96"],[420,500,.8,"#e03131"],[1000,520,1,"#1971c2"],[120,560,1.15,"#7048e8"]].map(([x,y,s,c])=>`
+<g transform="translate(${x},${y}) scale(${s})"><rect x="0" y="30" width="280" height="120" rx="20" fill="${c}"/><path d="M40 32 L70 -30 L210 -30 L240 32Z" fill="${c}"/><path d="M62 26 L85 -18 L195 -18 L218 26Z" fill="#3a3f47"/><rect x="15" y="60" width="50" height="22" rx="5" fill="#ff4d4d"/><rect x="215" y="60" width="50" height="22" rx="5" fill="#ff4d4d"/><rect x="100" y="95" width="80" height="26" fill="#f1f3f5"/><rect x="20" y="150" width="45" height="22" fill="#222"/><rect x="215" y="150" width="45" height="22" fill="#222"/></g>`).join("")}
+<!-- 我的機車：龍頭、後照鏡、儀表 -->
+<path d="M480 900 Q800 720 1120 900Z" fill="#f03e3e"/>
+<circle cx="800" cy="820" r="62" fill="#222"/><path d="M752 832 A50 50 0 0 1 848 832" stroke="#fff" stroke-width="6" fill="none"/><line x1="800" y1="830" x2="828" y2="795" stroke="#ff6b6b" stroke-width="5"/>
+<line x1="430" y1="800" x2="330" y2="600" stroke="#333" stroke-width="10"/><line x1="1170" y1="800" x2="1270" y2="600" stroke="#333" stroke-width="10"/>
+<ellipse cx="320" cy="580" rx="62" ry="40" fill="#333"/><ellipse cx="320" cy="580" rx="50" ry="30" fill="#adb5bd"/>
+<ellipse cx="1280" cy="580" rx="62" ry="40" fill="#333"/><ellipse cx="1280" cy="580" rx="50" ry="30" fill="#adb5bd"/>
+<path d="M220 850 Q800 740 1380 850" stroke="#222" stroke-width="34" fill="none" stroke-linecap="round"/>
+<ellipse cx="230" cy="850" rx="70" ry="45" fill="#1c7ed6"/><ellipse cx="1370" cy="850" rx="70" ry="45" fill="#1c7ed6"/>`,
+
+3: `
+<defs><linearGradient id="sky3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb347"/><stop offset="1" stop-color="#ffe5a8"/></linearGradient></defs>
+<rect width="1600" height="900" fill="url(#sky3)"/>
+<circle cx="1250" cy="280" r="110" fill="#ff922b" opacity=".85"/>
+<path d="M0 470 C300 430 500 460 800 440 C1100 420 1300 460 1600 440 L1600 900 L0 900Z" fill="#d9a441"/>
+<path d="M0 560 C400 520 900 580 1600 540 L1600 900 L0 900Z" fill="#c8922f"/>
+<path d="M770 450 L830 450 L1050 900 L550 900Z" fill="#b5812a"/>
+<g stroke="#a87424" stroke-width="4">${Array.from({length:40},(_,i)=>`<line x1="${i*42}" y1="${600+((i*37)%180)}" x2="${i*42+8}" y2="${580+((i*37)%180)}"/>`).join("")}</g>
+<g><rect x="740" y="290" width="22" height="160" fill="#5c3d1e"/><ellipse cx="750" cy="280" rx="170" ry="38" fill="#4d7c2f"/></g>
+<g><rect x="90" y="360" width="16" height="110" fill="#5c3d1e"/><ellipse cx="98" cy="355" rx="110" ry="26" fill="#4d7c2f"/></g>
+<g transform="translate(280,230)" fill="#e9b44c">
+  <rect x="20" y="20" width="26" height="170" transform="rotate(10 33 20)"/><ellipse cx="60" cy="210" rx="80" ry="42"/><ellipse cx="18" cy="12" rx="32" ry="16"/>
+  <rect x="5" y="240" width="14" height="110"/><rect x="40" y="240" width="14" height="110"/><rect x="80" y="240" width="14" height="110"/><rect x="115" y="235" width="14" height="115"/>
+  <g fill="#9c5f1d"><circle cx="40" cy="200" r="10"/><circle cx="75" cy="190" r="12"/><circle cx="100" cy="215" r="10"/><circle cx="60" cy="225" r="8"/><circle cx="30" cy="90" r="7"/><circle cx="38" cy="140" r="8"/></g>
+  <circle cx="8" cy="8" r="4" fill="#222"/>
+</g>
+<g transform="translate(1080,330)" fill="#868e96">
+  <ellipse cx="110" cy="110" rx="130" ry="85"/><circle cx="-5" cy="80" r="55"/><ellipse cx="30" cy="80" rx="45" ry="60" fill="#7a828a"/>
+  <path d="M-45 100 C-60 160 -40 200 -20 210 L-10 200 C-25 180 -30 150 -15 110Z"/>
+  <rect x="20" y="170" width="38" height="80"/><rect x="80" y="175" width="38" height="75"/><rect x="150" y="170" width="38" height="80"/><rect x="200" y="160" width="34" height="85"/>
+  <circle cx="-20" cy="70" r="5" fill="#222"/><path d="M-30 115 C-45 125 -50 135 -45 145" stroke="#fff" stroke-width="7" fill="none"/>
+</g>
+<g transform="translate(1290,540)">
+  <ellipse cx="80" cy="60" rx="80" ry="38" fill="#fff"/><path d="M10 40 L-20 -20 L10 -30 L35 30Z" fill="#fff"/><ellipse cx="-20" cy="-25" rx="22" ry="14" fill="#fff"/>
+  <g fill="#fff"><rect x="20" y="85" width="13" height="70"/><rect x="50" y="88" width="13" height="67"/><rect x="110" y="88" width="13" height="67"/><rect x="135" y="80" width="13" height="75"/></g>
+  <g stroke="#222" stroke-width="7">${[30,55,80,105,130].map(x=>`<line x1="${x}" y1="25" x2="${x-8}" y2="95"/>`).join("")}<line x1="0" y1="-10" x2="25" y2="0"/><line x1="8" y1="10" x2="30" y2="18"/></g>
+</g>
+<!-- 我坐的越野車：擋風框、引擎蓋、方向盤 -->
+<rect x="0" y="0" width="1600" height="60" fill="#3b5323"/>
+<line x1="150" y1="900" x2="230" y2="55" stroke="#2b3a1f" stroke-width="34"/>
+<line x1="1450" y1="900" x2="1370" y2="55" stroke="#2b3a1f" stroke-width="34"/>
+<rect x="215" y="55" width="1170" height="26" fill="#2b3a1f"/>
+<path d="M0 900 L0 800 Q800 720 1600 800 L1600 900Z" fill="#5c7f3a"/>
+<path d="M300 900 Q800 770 1300 900" stroke="#4b6a2f" stroke-width="8" fill="none"/>
+<circle cx="380" cy="900" r="150" fill="none" stroke="#1f1f1f" stroke-width="30"/>
+<line x1="230" y1="900" x2="530" y2="900" stroke="#1f1f1f" stroke-width="22"/>
+<circle cx="380" cy="900" r="42" fill="#1f1f1f"/>`,
+
+4: `
+<defs><linearGradient id="sky4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1f4b"/><stop offset=".6" stop-color="#5b3c88"/><stop offset="1" stop-color="#f08c7a"/></linearGradient></defs>
+<rect width="1600" height="900" fill="url(#sky4)"/>
+<g fill="#fff">${[[220,90],[420,140],[620,70],[1050,110],[1250,60],[1420,150]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3"/>`).join("")}</g>
+<g fill="#2b2d5c">
+  <rect x="120" y="300" width="160" height="230"/><rect x="290" y="250" width="130" height="280"/><rect x="440" y="290" width="150" height="240"/><rect x="600" y="330" width="120" height="200"/>
+  <rect x="740" y="180" width="120" height="350"/><path d="M760 180 L800 60 L840 180Z"/><rect x="796" y="20" width="8" height="50"/>
+  <rect x="880" y="270" width="150" height="260"/><rect x="1040" y="230" width="120" height="300"/><rect x="1320" y="290" width="200" height="240"/>
+</g>
+<g fill="#ffe066" opacity=".85">${Array.from({length:50},(_,i)=>{const cols=[[130,270],[300,410],[450,580],[610,710],[750,850],[890,1020],[1050,1150],[1330,1510]];const c=cols[i%8];const x=c[0]+((i*29)%(c[1]-c[0]-14));const y=320+((i*53)%190);return `<rect x="${x}" y="${y}" width="12" height="16"/>`}).join("")}</g>
+<g transform="translate(1210,330) scale(.8)">
+  <rect x="0" y="40" width="200" height="200" fill="#3d4b8f"/><path d="M-15 45 L100 0 L215 45Z" fill="#253070"/>
+  <rect x="60" y="130" width="80" height="110" fill="#a5d8ff"/><circle cx="100" cy="85" r="26" fill="#4dabf7"/><text x="100" y="94" font-size="26" text-anchor="middle" fill="#fff" font-weight="700">M</text>
+</g>
+<polygon points="740,520 860,520 1600,900 0,900" fill="#343a40"/>
+<g fill="#ffd43b">${[[796,530,8,14],[792,575,12,30],[785,650,18,55],[775,760,28,90]].map(([x,y,w,h])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("")}</g>
+<g transform="translate(260,410) scale(.75)">
+  <rect x="0" y="0" width="60" height="150" rx="10" fill="#e9ecef"/><rect x="10" y="15" width="40" height="40" rx="6" fill="#e03131"/>
+  <path d="M33 22 L22 40 L31 40 L26 52 L39 33 L30 33Z" fill="#fff"/>
+</g>
+<g transform="translate(700,545)"><rect width="200" height="60" rx="12" fill="#495057"/><rect x="12" y="18" width="40" height="14" rx="4" fill="#ff4d4d"/><rect x="148" y="18" width="40" height="14" rx="4" fill="#ff4d4d"/></g>
+<!-- 我的車內：A 柱、後視鏡、儀表板、中控螢幕、方向盤 -->
+<rect x="0" y="0" width="1600" height="40" fill="#111"/>
+<polygon points="0,0 130,0 40,740 0,740" fill="#141414"/><polygon points="1600,0 1470,0 1560,740 1600,740" fill="#141414"/>
+<rect x="796" y="40" width="8" height="25" fill="#222"/><rect x="710" y="60" width="180" height="48" rx="14" fill="#222"/><rect x="722" y="70" width="156" height="28" rx="8" fill="#3d3a63"/>
+<path d="M0 730 Q800 660 1600 730 L1600 900 L0 900Z" fill="#1a1a1a"/>
+<rect x="960" y="560" width="360" height="220" rx="16" fill="#0b1a2e" stroke="#444" stroke-width="8"/>
+<polygon points="1110,590 1170,590 1270,760 1010,760" fill="#1f2f45"/>
+<line x1="1140" y1="600" x2="1140" y2="750" stroke="#4dabf7" stroke-width="10" stroke-dasharray="20 14"/>
+<rect x="1115" y="700" width="50" height="40" rx="10" fill="#f1f3f5"/><rect x="1125" y="620" width="30" height="24" rx="6" fill="#868e96"/>
+<circle cx="450" cy="870" r="170" fill="none" stroke="#2b2b2b" stroke-width="34"/>
+<line x1="290" y1="870" x2="610" y2="870" stroke="#2b2b2b" stroke-width="26"/>
+<circle cx="450" cy="870" r="50" fill="#2b2b2b"/>`
+};
+
+/* ===== 畫面控制 ===== */
+const $ = id => document.getElementById(id);
+const svg = $("scene");
+const canvas = $("pixels");
+const ctx = canvas.getContext("2d");
+const PW = 256, PH = 144;           // 像素畫解析度：越小顆粒越大
+canvas.width = PW; canvas.height = PH;
+let idx = 0, drawToken = 0;
+
+/* 把向量情境圖縮成 256×144，再放大成像素風 */
+function drawPixels(id) {
+  const token = ++drawToken;
+  const src = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="${PW}" height="${PH}">${scenes[id]}</svg>`;
+  const img = new Image();
+  img.onload = () => {
+    if (token !== drawToken) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, PW, PH);
+    ctx.drawImage(img, 0, 0, PW, PH);
+    // 色階量化，讓色塊更像復古遊戲
+    const d = ctx.getImageData(0, 0, PW, PH), a = d.data, step = 28;
+    for (let i = 0; i < a.length; i += 4) {
+      a[i] = Math.round(a[i] / step) * step;
+      a[i+1] = Math.round(a[i+1] / step) * step;
+      a[i+2] = Math.round(a[i+2] / step) * step;
+    }
+    ctx.putImageData(d, 0, 0);
+    canvas.style.opacity = 1;
+  };
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
+}
+
+function spotSVG(sp, i) {
+  const w = sp.t.length * 30 + 76, h = 52, x = sp.x - w / 2, y = sp.y - 26;
+  return `<g class="spot" data-i="${i}" tabindex="0" role="button" aria-label="${sp.t}">
+    <rect class="pin" x="${sp.x - 10}" y="${sp.y + 36}" width="20" height="20"/>
+    <rect class="shadow" x="${x + 6}" y="${y + 6}" width="${w}" height="${h}"/>
+    <rect class="box" x="${x}" y="${y}" width="${w}" height="${h}"/>
+    <g class="icon">
+      <rect x="${x + 16}" y="${y + 20}" width="8" height="12"/>
+      <rect x="${x + 24}" y="${y + 14}" width="6" height="24"/>
+      <rect x="${x + 30}" y="${y + 8}" width="6" height="36"/>
+    </g>
+    <text x="${x + 48}" y="${y + 37}">${sp.t}</text>
+  </g>`;
+}
+
+function render() {
+  const car = cars[idx];
+  hideInfo();
+  canvas.style.opacity = 0;
+  drawPixels(car.id);
+  svg.innerHTML = car.spots.map(spotSVG).join("");
+  $("carNum").textContent = car.id;
+  $("carName").textContent = car.name;
+  $("carDesc").textContent = car.desc;
+  $("dots").innerHTML = cars.map((_, i) => `<i class="${i === idx ? "on" : ""}"></i>`).join("");
+  svg.querySelectorAll(".spot").forEach(el => {
+    const open = () => showInfo(+el.dataset.i, el);
+    el.addEventListener("click", open);
+    el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") open(); });
+  });
+}
+
+/* 點標籤：資訊直接出現在情境畫面上，並語音導覽 */
+function showInfo(i, el) {
+  const sp = cars[idx].spots[i];
+  svg.querySelectorAll(".spot").forEach(s => s.classList.remove("active"));
+  el.classList.add("active");
+  $("infoTitle").textContent = "▶ " + sp.t;
+  $("infoText").textContent = sp.s;
+  $("info").classList.add("show");
+  speak(sp.t + "。" + sp.s);
+}
+function hideInfo() {
+  $("info").classList.remove("show");
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "zh-TW"; u.rate = 0.95;
+  const v = speechSynthesis.getVoices().find(v => v.lang.replace("_", "-") === "zh-TW");
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+
+function go(step) { idx = (idx + step + cars.length) % cars.length; render(); }
+$("prev").onclick = () => go(-1);
+$("next").onclick = () => go(1);
+$("infoClose").onclick = hideInfo;
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") go(-1);
+  if (e.key === "ArrowRight") go(1);
+  if (e.key === "Escape") hideInfo();
+});
+let sx = null;
+svg.addEventListener("touchstart", e => sx = e.touches[0].clientX, { passive: true });
+svg.addEventListener("touchend", e => {
+  if (sx === null) return;
+  const dx = e.changedTouches[0].clientX - sx;
+  if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1);
+  sx = null;
+});
+
+/* ===== 提示詞-4：按下按鈕，把車款編號(1-4)存到 Google 試算表 ===== */
+function toast(msg, ms = 2200) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), ms);
+}
+$("go").onclick = () => {
+  const car = cars[idx];
+  if (typeof google === "undefined" || !google.script) {
+    toast("請在 Apps Script 部署後開啟", 2600); return;
+  }
+  const btn = $("go"); btn.disabled = true; btn.textContent = "傳送中…";
+  const done = () => { btn.disabled = false; btn.textContent = "就選這台！"; };
+  google.script.run
+    .withSuccessHandler(() => { toast(`已選擇 ${car.id} 號：${car.name}！`); done(); })
+    .withFailureHandler(err => { toast("儲存失敗：" + err.message, 3000); done(); })
+    .saveCar(car.id);   // 呼叫 Code.gs 裡的 saveCar()
+};
+
+render();
+</script>
+</body>
+</html>
